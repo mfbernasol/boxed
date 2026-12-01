@@ -48,12 +48,14 @@ fail_msg() { SUMMARY+=("FAILED:  $1"); FAILED=1; }
 # try "label" cmd...  -> runs cmd, records done or FAILED
 try() { local label="$1"; shift; if "$@"; then done_msg "$label"; else fail_msg "$label"; fi; }
 
-# Install command for an agent added on top of the main one (runs inside the sandbox).
-install_cmd() {
+# Credential binding for a service, so the proxy injects host-stored sign-ins
+# into extra agents (mixin kits). Domains come from Docker's mixin kits.
+binding() {
   case "$1" in
-    claude)   echo "npm install -g @anthropic-ai/claude-code" ;;
-    codex)    echo "npm install -g @openai/codex" ;;
-    opencode) echo "npm install -g opencode-ai" ;;
+    anthropic) printf '  anthropic:\n    apiKey:\n      domains: [api.anthropic.com, mcp-proxy.anthropic.com, claude.ai, console.anthropic.com]\n    oauth:\n      domains: [platform.claude.com, api.anthropic.com]\n' ;;
+    openai)    printf '  openai:\n    apiKey:\n      domains: [api.openai.com, openai.com]\n    oauth:\n      domains: [auth.openai.com, chatgpt.com]\n' ;;
+    google)    printf '  google:\n    apiKey:\n      domains: [generativelanguage.googleapis.com, oauth2.googleapis.com, aiplatform.googleapis.com, vertexai.googleapis.com]\n' ;;
+    openrouter) printf '  openrouter:\n    apiKey:\n      domains: [openrouter.ai]\n' ;;
   esac
 }
 
@@ -136,6 +138,22 @@ esac
   echo "name: $SBX_NAME"
   echo "agent: $MAIN"
   echo "workspace: \"$CODE_DIR\""
+  if [ -n "$EXTRAS" ]; then
+    echo "kits:"
+    for a in $EXTRAS; do echo "  - docker.io/sbx/$a-mixin:latest"; done
+    SERVICES=""
+    for a in $EXTRAS; do
+      case "$a" in
+        claude)   SERVICES="$SERVICES anthropic" ;;
+        codex)    SERVICES="$SERVICES openai" ;;
+        opencode) SERVICES="$SERVICES $OPENCODE_PROVIDER" ;;
+      esac
+    done
+    if [ -n "$(for svc in $SERVICES; do binding "$svc"; done)" ]; then
+      echo "bindings:"
+      for svc in $(printf '%s\n' $SERVICES | sort -u); do binding "$svc"; done
+    fi
+  fi
   if [ -n "${PORTS// /}" ]; then
     echo "ports:"
     for p in $PORTS; do
@@ -172,7 +190,13 @@ if [ "$DO_LOGIN" = 1 ]; then
   try "Docker sign-in" sbx login
 else skip_msg "Docker sign-in"; fi
 
+# has_secret service  -> 0 if sbx already stores a global secret for it (skips a repeat ChatGPT sign-in)
+has_secret() { sbx secret ls --global 2>/dev/null | awk '{print $3}' | grep -qx "$1"; }
+
 if [ "$DO_SECRETS" = 1 ]; then
+  if has codex && has_secret openai; then
+    CODEX_OAUTH=0; CODEX_KEY=0; skip_msg "OpenAI sign-in (already stored in sbx)"
+  fi
   if [ "$CLAUDE_KEY" = 1 ]; then
     bold "Anthropic API key"
     try "Anthropic key" sbx secret set anthropic
@@ -227,16 +251,10 @@ if [ "$DO_SANDBOX" = 1 ]; then
 fi
 if [ "${SANDBOX_OK:-0}" = 1 ]; then
   for a in $EXTRAS; do
-    bold "Installing $a in '$SBX_NAME'"
-    cmd=$(install_cmd "$a")
-    if sbx exec "$SBX_NAME" bash -lc "command -v $a >/dev/null || $cmd || sudo $cmd"; then
-      done_msg "$a in sandbox"
-    else
-      fail_msg "$a in sandbox. Try: sbx exec -it $SBX_NAME bash, then $cmd"
-    fi
+    try "$a in sandbox" sbx exec "$SBX_NAME" bash -lc "command -v $a >/dev/null"
   done
   if [ "$DO_SSH" = 1 ] || grep -q 'docker sandboxes (managed)' "$HOME/.ssh/config" 2>/dev/null; then
-    try "SSH to $SBX_NAME.sbx" ssh "$SBX_NAME.sbx" 'echo "  $(hostname) is reachable over SSH"'
+    try "SSH to $SBX_NAME.sbx" ssh "$SBX_NAME.sbx" 'echo "  SSH works"'
   fi
 elif [ "$DO_SANDBOX" = 0 ]; then skip_msg "Sandbox"; fi
 

@@ -18,7 +18,7 @@ Clone this repo to `~/boxed` (next to `~/Dev`, never inside it) on a new Mac or 
   - **Others:** VS Code and Cursor (Remote - SSH), Claude Desktop and ChatGPT also connect via `<name>.sbx`. Zed or JetBrains Gateway should work the same way but are not documented by Docker.
 - Credentials are stored on the host with `sbx secret set <provider>`. A proxy adds them to requests, so keys never enter the sandbox.
 - SSH does not forward host environment variables into the sandbox.
-- Ports: publish with `ports:` in sbxenv.yaml or `sbx ports <name> --publish <host>:<sandbox>`. Services must listen on `0.0.0.0`.
+- Ports: publish with `ports:` in sbxenv.yaml or `sbx port publish <name> <host>:<sandbox>`. Services must listen on `0.0.0.0`.
 - App folder pickers may open at `/home/agent` instead of the workspace.
 
 ## Design decisions
@@ -28,7 +28,7 @@ Clone this repo to `~/boxed` (next to `~/Dev`, never inside it) on a new Mac or 
 - **The repo must live outside the code folder** (e.g. `~/boxed`, with code in `~/Dev`). Otherwise the sandbox mounts it and agents could edit their own setup. Docker recommends keeping env files outside mounted directories. `setup-mac.sh` enforces this.
 - **No secrets in the repo.** Keys live in the sbx secret store on each machine.
 - **Agent agnostic.** Setup asks which agents to use (Claude Code, Codex, OpenCode) and which is the main one. No agent is hardcoded. Antigravity CLI (`agy`) is skipped for now.
-- **Main agent = the sandbox's built-in `agent:`.** Docker allows one per sandbox. The other picks are installed in the same sandbox with `npm install -g` via `sbx exec` after create, so Orca/T3 list them all and there is still one SSH target. (`lifecycle.postCreate` runs on the host, not in the sandbox.)
+- **Main agent = the sandbox's built-in `agent:`.** Docker allows one per sandbox. The other picks are Docker's v3 mixin kits (`docker.io/sbx/<agent>-mixin:latest`) under `kits:`, so Orca/T3 list them all and there is still one SSH target. Mixins aren't built-in kits, so the file also needs `bindings:` for their credential service (e.g. openai oauth domains `auth.openai.com`, `chatgpt.com`), or sbx withholds the sign-in. The agent images have no npm, so `npm install -g` doesn't work.
 - **Subscriptions first.** Claude: `/login` inside the sandbox. Codex: `sbx secret set openai --oauth` on the host. OpenCode: provider API keys only. API keys are optional for Claude and Codex.
 - **Answers go to `local.sbxenv.yaml` on both OSes** (gitignored). `sbxenv.yaml` is only an example for manual `sbx` use.
 
@@ -59,7 +59,7 @@ sbx env create <dir|file>       # create without attaching
 sbx env run   <dir|file>        # create if needed and attach
 sbx env rm    <dir|file>        # remove
 sbx exec -it dev bash           # shell into sandbox
-sbx ports dev --publish 3000    # forward a port
+sbx port publish dev 3000       # forward a port
 ssh dev.sbx                     # test SSH
 ```
 
@@ -76,7 +76,7 @@ App installs: `brew install --cask t3-code`, `brew install --cask stablyai/orca/
 ## TODO
 
 1. Optional: let scripts offer other apps (VS Code, Cursor) instead of only Orca and T3 Code.
-2. Test on a real Mac and Windows machine. Scripts were only tested with stubbed `sbx`/`brew`/`ssh` commands. Also verify: npm exists in each agent template, and subscription sign-ins work for extra (non-main) agents.
+2. Test on real Windows. Mac was tested on sbx 0.55 with Claude main + Codex extra only (Codex ChatGPT sign-in works through the mixin binding). Untested: other main/extra combos, OpenCode.
 
 ## Known caveats
 
