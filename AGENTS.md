@@ -25,18 +25,20 @@ Clone this repo to `~/boxed` (next to `~/Dev`, never inside it) on a new Mac or 
 
 - **One long-lived sandbox (`dev`) mounting the whole `~/Dev` folder.** Apps need one SSH target per sandbox, so one shared sandbox means adding the target once. Tradeoff: less isolation between projects. Fine for side projects.
 - **`sbxenv.yaml` uses relative paths** (`workspace: ../Dev`). Relative paths resolve from the file's directory, so the same file works on Mac and Windows.
-- **The repo must live outside the code folder** (e.g. `~/boxed`, with code in `~/Dev`). Otherwise the sandbox mounts it and agents could edit their own setup. Docker recommends keeping env files outside mounted directories. `setup-mac.sh` enforces this for custom setups.
-- **Custom Mac settings go to `local.sbxenv.yaml`** (absolute paths, gitignored). The shared `sbxenv.yaml` stays untouched.
+- **The repo must live outside the code folder** (e.g. `~/boxed`, with code in `~/Dev`). Otherwise the sandbox mounts it and agents could edit their own setup. Docker recommends keeping env files outside mounted directories. `setup-mac.sh` enforces this.
 - **No secrets in the repo.** Keys live in the sbx secret store on each machine.
-- **Default agent: Claude, signed in with a Claude subscription** via `/login` inside the sandbox (`sbx exec -it dev claude`). An Anthropic API key is optional. Codex is optional and needs `sbx secret set openai`.
+- **Agent agnostic.** Setup asks which agents to use (Claude Code, Codex, OpenCode) and which is the main one. No agent is hardcoded. Antigravity CLI (`agy`) is skipped for now.
+- **Main agent = the sandbox's built-in `agent:`.** Docker allows one per sandbox. The other picks are installed in the same sandbox with `npm install -g` via `sbx exec` after create, so Orca/T3 list them all and there is still one SSH target. (`lifecycle.postCreate` runs on the host, not in the sandbox.)
+- **Subscriptions first.** Claude: `/login` inside the sandbox. Codex: `sbx secret set openai --oauth` on the host. OpenCode: provider API keys only. API keys are optional for Claude and Codex.
+- **Answers go to `local.sbxenv.yaml` on both OSes** (gitignored). `sbxenv.yaml` is only an example for manual `sbx` use.
 
 ## Files
 
 | File | Status | Purpose |
 |---|---|---|
-| `sbxenv.yaml` | done | Shared sandbox definition: name `dev`, agent `claude`, workspace `../Dev`, T3 kit, ports 3000 and 5173, 4 CPUs, 8 GB |
-| `setup-mac.sh` | done | Interactive. "Full setup with defaults?" or pick each step (sbx install, login, optional Anthropic key (default no), OpenAI key, SSH, T3 Code, Orca, sandbox). Custom sandbox settings (name, code folder, agent, ports, T3 kit) are written to `local.sbxenv.yaml`. Bash 3.2 compatible (macOS default). Reads answers from `/dev/tty`. |
-| `setup-windows.ps1` | done, not interactive | Installs sbx (winget), login, SSH, T3 Code (winget), creates sandbox. Orca must be installed manually from GitHub releases (no confirmed winget id). |
+| `sbxenv.yaml` | done | Example for manual use: name `dev`, agent `claude`, workspace `../Dev`, T3 kit, ports 3000 and 5173, 4 CPUs, 8 GB |
+| `setup-mac.sh` | done | Interactive. Asks agents, main agent and sign-in method, then "rest with defaults?" or pick each step (sbx install, login, SSH, T3 Code, Orca, sandbox) and sandbox settings (name, code folder, ports, T3 kit). Always writes `local.sbxenv.yaml`. Continues if the sandbox already exists. Bash 3.2 compatible (macOS default). Reads answers from `/dev/tty`. |
+| `setup-windows.ps1` | done | Asks agents, main agent and sign-in method; rest uses defaults (`dev`, `../Dev`). Installs sbx (winget), login, secrets, SSH, T3 Code (winget), creates sandbox, installs extra agents. Checks `$LASTEXITCODE` after native commands. Not run on real Windows yet. Orca must be installed manually from GitHub releases (no confirmed winget id). |
 | `README.md` | done | Overview, prerequisites, quick start per OS, app connection steps, day-to-day commands, troubleshooting |
 | `.gitignore` | done | Ignores `local.sbxenv.yaml` |
 | `CLAUDE.md` | done | One-line `@AGENTS.md` import so Claude Code loads this file. Keep all context here, not there. |
@@ -73,9 +75,8 @@ App installs: `brew install --cask t3-code`, `brew install --cask stablyai/orca/
 
 ## TODO
 
-1. Optional: make `setup-windows.ps1` interactive to match the Mac script.
-2. Optional: let scripts offer other apps (VS Code, Cursor) instead of only Orca and T3 Code.
-3. Test on a real Mac and Windows machine. Scripts were only tested with stubbed `sbx`/`brew`/`ssh` commands.
+1. Optional: let scripts offer other apps (VS Code, Cursor) instead of only Orca and T3 Code.
+2. Test on a real Mac and Windows machine. Scripts were only tested with stubbed `sbx`/`brew`/`ssh` commands. Also verify: npm exists in each agent template, and subscription sign-ins work for extra (non-main) agents.
 
 ## Known caveats
 

@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Interactive one-time setup: Docker Sandboxes + Orca + T3 Code on macOS.
+# Interactive one-time setup: Docker Sandboxes + your choice of agents + Orca/T3 Code on macOS.
 # Run:  bash ~/boxed/setup-mac.sh
 # Written for macOS's built-in bash 3.2.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SHARED_ENV="$SCRIPT_DIR/sbxenv.yaml"
 LOCAL_ENV="$SCRIPT_DIR/local.sbxenv.yaml"
 
 # Read answers from the terminal even if the script is piped in.
@@ -38,6 +37,15 @@ SUMMARY=()
 done_msg() { SUMMARY+=("done:    $1"); }
 skip_msg() { SUMMARY+=("skipped: $1"); }
 
+# Install command for an agent added on top of the main one (runs inside the sandbox).
+install_cmd() {
+  case "$1" in
+    claude)   echo "npm install -g @anthropic-ai/claude-code" ;;
+    codex)    echo "npm install -g @openai/codex" ;;
+    opencode) echo "npm install -g opencode-ai" ;;
+  esac
+}
+
 # ---------------------------------------------------------------- choose
 bold "Docker Sandboxes dev setup (macOS)"
 
@@ -51,78 +59,89 @@ if ! command -v brew >/dev/null 2>&1; then
   fi
 fi
 
-if ask "Run the full setup with defaults (Claude via subscription login, sandbox 'dev', T3 Code + Orca)?" y; then
-  DO_SBX=1; DO_LOGIN=1; DO_ANTHROPIC=0; DO_OPENAI=0; DO_SSH=1
-  DO_T3=1; DO_ORCA=1; DO_SANDBOX=1; CUSTOM_ENV=0
-else
-  bold "Pick what to set up"
-  DO_SBX=$(yn       "Install / update the sbx CLI?" y)
-  DO_LOGIN=$(yn     "Sign in to Docker (sbx login)?" y)
-  DO_ANTHROPIC=$(yn "Store an Anthropic API key? (No = sign in with your Claude subscription instead)" n)
-  DO_OPENAI=$(yn    "Store an OpenAI API key (Codex)?" n)
-  DO_SSH=$(yn       "Enable SSH access to sandboxes (needed for Orca/T3)?" y)
-  DO_T3=$(yn        "Install T3 Code?" y)
-  DO_ORCA=$(yn      "Install Orca?" y)
-  DO_SANDBOX=$(yn   "Create the dev sandbox?" y)
-  CUSTOM_ENV=0
-  if [ "$DO_SANDBOX" = 1 ] && ! ask "Use the shared sbxenv.yaml as-is (name 'dev', ~/Dev)?" y; then
-    CUSTOM_ENV=1
-  fi
+bold "Agents"
+AGENTS=""
+ask "Use Claude Code?" y           && AGENTS="$AGENTS claude"
+ask "Use Codex (ChatGPT)?" n       && AGENTS="$AGENTS codex"
+ask "Use OpenCode?" n              && AGENTS="$AGENTS opencode"
+AGENTS="${AGENTS# }"
+if [ -z "$AGENTS" ]; then info "Pick at least one agent, then rerun."; exit 1; fi
+
+MAIN="${AGENTS%% *}"
+if [ "$AGENTS" != "$MAIN" ]; then
+  MAIN=$(ask_value "Main agent, built into the sandbox ($AGENTS)" "$MAIN")
+  case " $AGENTS " in *" $MAIN "*) ;; *) info "'$MAIN' isn't one of your picks."; exit 1 ;; esac
+fi
+EXTRAS=""
+for a in $AGENTS; do [ "$a" = "$MAIN" ] || EXTRAS="$EXTRAS $a"; done
+EXTRAS="${EXTRAS# }"
+
+has() { case " $AGENTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+bold "Sign-in"
+CLAUDE_KEY=0; CODEX_OAUTH=0; CODEX_KEY=0; OPENCODE_PROVIDER=none
+if has claude && ! ask "Claude: sign in with your Claude subscription (/login)? No = API key" y; then
+  CLAUDE_KEY=1
+fi
+if has codex; then
+  if ask "Codex: sign in with your ChatGPT subscription? No = API key" y; then CODEX_OAUTH=1; else CODEX_KEY=1; fi
+fi
+if has opencode; then
+  info "OpenCode uses provider API keys stored with sbx."
+  OPENCODE_PROVIDER=$(ask_value "OpenCode: store a key for (anthropic, openai, google, openrouter, none)" "none")
 fi
 
-# ------------------------------------------------- custom sandbox answers
-if [ "$CUSTOM_ENV" = 1 ]; then
+if ask "Set up the rest with defaults (sandbox 'dev', ~/Dev, SSH, T3 Code + Orca)?" y; then
+  DO_SBX=1; DO_LOGIN=1; DO_SSH=1; DO_T3=1; DO_ORCA=1; DO_SANDBOX=1
+  SBX_NAME=dev; CODE_DIR="$HOME/Dev"; PORTS="3000 5173"; ADD_T3_KIT=1
+else
+  bold "Pick what to set up"
+  DO_SBX=$(yn     "Install / update the sbx CLI?" y)
+  DO_LOGIN=$(yn   "Sign in to Docker (sbx login)?" y)
+  DO_SSH=$(yn     "Enable SSH access to sandboxes (needed for Orca/T3)?" y)
+  DO_T3=$(yn      "Install T3 Code?" y)
+  DO_ORCA=$(yn    "Install Orca?" y)
+  DO_SANDBOX=$(yn "Create the sandbox?" y)
   bold "Sandbox settings"
   SBX_NAME=$(ask_value "Sandbox name (SSH host becomes <name>.sbx)" "dev")
   CODE_DIR=$(ask_value "Code folder to mount" "$HOME/Dev")
   CODE_DIR="${CODE_DIR/#\~/$HOME}"
-  AGENT=$(ask_value "Agent (claude or codex)" "claude")
-  case "$AGENT" in claude|codex) ;; *) info "Unknown agent '$AGENT', using claude."; AGENT=claude ;; esac
-  if [ "$AGENT" = codex ] && [ "$DO_OPENAI" = 0 ]; then
-    info "Note: Codex needs an OpenAI key. Run 'sbx secret set openai' if you haven't stored one."
-  fi
   PORTS=$(ask_value "Ports to forward to your Mac (space separated, blank for none)" "3000 5173")
   ADD_T3_KIT=$(yn "Pre-install the T3 Code server kit in the sandbox?" "$([ "$DO_T3" = 1 ] && echo y || echo n)")
-
-  mkdir -p "$CODE_DIR"
-  CODE_DIR="$(cd "$CODE_DIR" && pwd)"
-  case "$SCRIPT_DIR/" in
-    "$CODE_DIR"/*)
-      info "This folder ($SCRIPT_DIR) is inside $CODE_DIR."
-      info "Move this repo outside your code folder so agents can't edit it, then rerun."
-      exit 1 ;;
-  esac
-
-  {
-    echo "# Generated by setup-mac.sh. Mac-only; sbxenv.yaml stays the shared copy."
-    echo 'schemaVersion: "1"'
-    echo "name: $SBX_NAME"
-    echo "agent: $AGENT"
-    echo "workspace: \"$CODE_DIR\""
-    if [ "$ADD_T3_KIT" = 1 ]; then
-      echo "kits:"
-      echo "  - docker.io/sbx/t3code-kit:latest"
-    fi
-    if [ -n "${PORTS// /}" ]; then
-      echo "ports:"
-      for p in $PORTS; do
-        echo "  - sandbox: $p"
-        echo "    host: $p"
-      done
-    fi
-    echo "sandboxOptions:"
-    echo "  cpus: 4"
-    echo "  memory: 8g"
-  } > "$LOCAL_ENV"
-  ENV_FILE="$LOCAL_ENV"
-  info "Wrote $LOCAL_ENV"
-else
-  ENV_FILE="$SHARED_ENV"
-  AGENT=$(awk '/^agent:/{print $2; exit}' "$SHARED_ENV" 2>/dev/null || true)
-  AGENT="${AGENT:-claude}"
-  SBX_NAME=$(awk '/^name:/{print $2; exit}' "$SHARED_ENV" 2>/dev/null || true)
-  SBX_NAME="${SBX_NAME:-dev}"
 fi
+
+# ------------------------------------------------- write local.sbxenv.yaml
+mkdir -p "$CODE_DIR"
+CODE_DIR="$(cd "$CODE_DIR" && pwd)"
+case "$SCRIPT_DIR/" in
+  "$CODE_DIR"/*)
+    info "This folder ($SCRIPT_DIR) is inside $CODE_DIR."
+    info "Move this repo outside your code folder so agents can't edit it, then rerun."
+    exit 1 ;;
+esac
+
+{
+  echo "# Generated by setup-mac.sh from your answers. Rerun the script to change it."
+  echo 'schemaVersion: "1"'
+  echo "name: $SBX_NAME"
+  echo "agent: $MAIN"
+  echo "workspace: \"$CODE_DIR\""
+  if [ "$ADD_T3_KIT" = 1 ]; then
+    echo "kits:"
+    echo "  - docker.io/sbx/t3code-kit:latest"
+  fi
+  if [ -n "${PORTS// /}" ]; then
+    echo "ports:"
+    for p in $PORTS; do
+      echo "  - sandbox: $p"
+      echo "    host: $p"
+    done
+  fi
+  echo "sandboxOptions:"
+  echo "  cpus: 4"
+  echo "  memory: 8g"
+} > "$LOCAL_ENV"
+info "Wrote $LOCAL_ENV (main agent: $MAIN)"
 
 # ---------------------------------------------------------------- run
 if [ "$DO_SBX" = 1 ]; then
@@ -136,28 +155,37 @@ if [ "$DO_SBX" = 1 ]; then
   done_msg "sbx CLI"
 else skip_msg "sbx CLI"; fi
 
+DO_SECRETS=1
 if ! command -v sbx >/dev/null 2>&1; then
   info "sbx isn't installed, so the remaining sbx steps can't run."
-  DO_LOGIN=0; DO_ANTHROPIC=0; DO_OPENAI=0; DO_SSH=0; DO_SANDBOX=0
+  DO_LOGIN=0; DO_SECRETS=0; DO_SSH=0; DO_SANDBOX=0
 fi
 
 if [ "$DO_LOGIN" = 1 ]; then
-  bold "Signing in (pick 'Balanced' network policy if asked)"
+  bold "Signing in to Docker (pick 'Balanced' network policy if asked)"
   sbx login <&3
   done_msg "Docker sign-in"
 else skip_msg "Docker sign-in"; fi
 
-if [ "$DO_ANTHROPIC" = 1 ]; then
-  bold "Anthropic API key"
-  sbx secret set anthropic <&3
-  done_msg "Anthropic key"
-else skip_msg "Anthropic key"; fi
-
-if [ "$DO_OPENAI" = 1 ]; then
-  bold "OpenAI API key"
-  sbx secret set openai <&3
-  done_msg "OpenAI key"
-else skip_msg "OpenAI key"; fi
+if [ "$DO_SECRETS" = 1 ]; then
+  if [ "$CLAUDE_KEY" = 1 ]; then
+    bold "Anthropic API key"
+    sbx secret set anthropic <&3 && done_msg "Anthropic key"
+  fi
+  if [ "$CODEX_OAUTH" = 1 ]; then
+    bold "ChatGPT sign-in for Codex (opens your browser)"
+    sbx secret set openai --oauth <&3 && done_msg "ChatGPT sign-in"
+  fi
+  if [ "$CODEX_KEY" = 1 ]; then
+    bold "OpenAI API key"
+    sbx secret set openai <&3 && done_msg "OpenAI key"
+  fi
+  case "$OPENCODE_PROVIDER" in
+    none|"") ;;
+    *) bold "API key for OpenCode ($OPENCODE_PROVIDER)"
+       sbx secret set "$OPENCODE_PROVIDER" <&3 && done_msg "$OPENCODE_PROVIDER key" ;;
+  esac
+fi
 
 if [ "$DO_SSH" = 1 ]; then
   bold "Enabling SSH (<name>.sbx hosts)"
@@ -178,13 +206,24 @@ if [ "$DO_ORCA" = 1 ]; then
 else skip_msg "Orca app"; fi
 
 if [ "$DO_SANDBOX" = 1 ]; then
-  bold "Creating sandbox '$SBX_NAME' from $(basename "$ENV_FILE")"
-  [ "$ENV_FILE" = "$SHARED_ENV" ] && mkdir -p "$SCRIPT_DIR/../Dev"
-  sbx env create "$ENV_FILE" <&3
+  bold "Creating sandbox '$SBX_NAME' ($MAIN)"
+  if sbx env create "$LOCAL_ENV" <&3; then
+    done_msg "Sandbox '$SBX_NAME'"
+  else
+    info "Create failed. If '$SBX_NAME' already exists, that's fine; continuing."
+  fi
+  for a in $EXTRAS; do
+    bold "Installing $a in '$SBX_NAME'"
+    cmd=$(install_cmd "$a")
+    if sbx exec "$SBX_NAME" bash -lc "$cmd || sudo $cmd" <&3; then
+      done_msg "$a in sandbox"
+    else
+      info "Install failed. Try: sbx exec -it $SBX_NAME bash, then $cmd"
+    fi
+  done
   if [ "$DO_SSH" = 1 ] || grep -q 'docker sandboxes (managed)' "$HOME/.ssh/config" 2>/dev/null; then
     ssh "$SBX_NAME.sbx" 'echo "  $(hostname) is reachable over SSH"' || info "SSH test failed. Try: ssh $SBX_NAME.sbx"
   fi
-  done_msg "Sandbox '$SBX_NAME'"
 else skip_msg "Sandbox"; fi
 
 # ---------------------------------------------------------------- summary
@@ -192,11 +231,14 @@ bold "Summary"
 for line in ${SUMMARY[@]+"${SUMMARY[@]}"}; do info "$line"; done
 
 if [ "$DO_SANDBOX" = 1 ]; then
-  bold "Last step: add $SBX_NAME.sbx once in each app"
-  [ "$DO_ORCA" = 1 ] && info "Orca:    Settings > SSH > Add Target, host $SBX_NAME.sbx, user _default_user_"
-  [ "$DO_T3" = 1 ]   && info "T3 Code: Add SSH environment, host $SBX_NAME.sbx"
-  if [ "$AGENT" = claude ] && [ "$DO_ANTHROPIC" = 0 ]; then
-    info "Claude:  run 'sbx exec -it $SBX_NAME claude', then /login with your Claude subscription"
+  bold "Last steps"
+  [ "$DO_ORCA" = 1 ] && info "Orca:     Settings > SSH > Add Target, host $SBX_NAME.sbx, user _default_user_"
+  [ "$DO_T3" = 1 ]   && info "T3 Code:  Add SSH environment, host $SBX_NAME.sbx"
+  if has claude && [ "$CLAUDE_KEY" = 0 ]; then
+    info "Claude:   run 'sbx exec -it $SBX_NAME claude', then /login with your Claude subscription"
+  fi
+  if has opencode && [ "$OPENCODE_PROVIDER" = none ]; then
+    info "OpenCode: store a provider key with 'sbx secret set <provider>' before using it"
   fi
 fi
 echo

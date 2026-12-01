@@ -1,4 +1,5 @@
-# Shared dev sandbox for Orca and T3 Code (works on Mac and Windows).
+# Example sandbox for running sbx by hand. The setup scripts don't use it:
+# they write local.sbxenv.yaml with the agents you pick.
 # Layout expected:
 #   ~/Dev/      your projects (mounted into the sandbox)
 #   ~/boxed/    this folder (kept OUTSIDE the mount so agents can't edit it)
@@ -6,7 +7,7 @@
 
 schemaVersion: "1"
 name: dev            # SSH host becomes dev.sbx
-agent: claude
+agent: claude        # main agent: claude, codex or opencode
 
 workspace: ../Dev
 
