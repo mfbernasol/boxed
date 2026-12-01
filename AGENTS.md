@@ -28,15 +28,15 @@ Clone this repo to `~/boxed` (next to `~/Dev`, never inside it) on a new Mac or 
 - **The repo must live outside the code folder** (e.g. `~/boxed`, with code in `~/Dev`). Otherwise the sandbox mounts it and agents could edit their own setup. Docker recommends keeping env files outside mounted directories. `setup-mac.sh` enforces this for custom setups.
 - **Custom Mac settings go to `local.sbxenv.yaml`** (absolute paths, gitignored). The shared `sbxenv.yaml` stays untouched.
 - **No secrets in the repo.** Keys live in the sbx secret store on each machine.
-- **Default agent: Claude.** Codex is optional and needs `sbx secret set openai`.
+- **Default agent: Claude, signed in with a Claude subscription** via `/login` inside the sandbox (`sbx exec -it dev claude`). An Anthropic API key is optional. Codex is optional and needs `sbx secret set openai`.
 
 ## Files
 
 | File | Status | Purpose |
 |---|---|---|
 | `sbxenv.yaml` | done | Shared sandbox definition: name `dev`, agent `claude`, workspace `../Dev`, T3 kit, ports 3000 and 5173, 4 CPUs, 8 GB |
-| `setup-mac.sh` | done | Interactive. "Full setup with defaults?" or pick each step (sbx install, login, Anthropic key, OpenAI key, SSH, T3 Code, Orca, sandbox). Custom sandbox settings (name, code folder, agent, ports, T3 kit) are written to `local.sbxenv.yaml`. Bash 3.2 compatible (macOS default). Reads answers from `/dev/tty`. |
-| `setup-windows.ps1` | done, not interactive | Installs sbx (winget), login, Anthropic key, SSH, T3 Code (winget), creates sandbox. Orca must be installed manually from GitHub releases (no confirmed winget id). |
+| `setup-mac.sh` | done | Interactive. "Full setup with defaults?" or pick each step (sbx install, login, optional Anthropic key (default no), OpenAI key, SSH, T3 Code, Orca, sandbox). Custom sandbox settings (name, code folder, agent, ports, T3 kit) are written to `local.sbxenv.yaml`. Bash 3.2 compatible (macOS default). Reads answers from `/dev/tty`. |
+| `setup-windows.ps1` | done, not interactive | Installs sbx (winget), login, SSH, T3 Code (winget), creates sandbox. Orca must be installed manually from GitHub releases (no confirmed winget id). |
 | `README.md` | done | Overview, prerequisites, quick start per OS, app connection steps, day-to-day commands, troubleshooting |
 | `.gitignore` | done | Ignores `local.sbxenv.yaml` |
 | `CLAUDE.md` | done | One-line `@AGENTS.md` import so Claude Code loads this file. Keep all context here, not there. |
@@ -50,7 +50,7 @@ winget install Docker.sbx                                 # Windows
 curl -fsSL https://get.docker.com | sudo SBX=1 sh         # Linux
 
 sbx login                       # choose "Balanced" network policy
-sbx secret set anthropic        # or openai
+sbx secret set anthropic        # optional; or openai
 sbx setup ssh
 sbx env plan  <dir|file>        # preview changes
 sbx env create <dir|file>       # create without attaching

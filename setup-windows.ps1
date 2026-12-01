@@ -24,9 +24,10 @@ if (-not (Get-Command sbx -ErrorAction SilentlyContinue)) {
 # 3. Sign in (pick "Balanced" network policy when asked)
 sbx login
 
-# 4. Store model API keys on the host (never enter the sandbox)
-sbx secret set anthropic
-# sbx secret set openai   # uncomment if you use Codex
+# 4. Claude signs in with your subscription via /login (see the end).
+#    To use API keys instead (stored on the host, never in the sandbox):
+# sbx secret set anthropic
+# sbx secret set openai   # Codex
 
 # 5. Enable <name>.sbx SSH hosts
 sbx setup ssh
@@ -46,3 +47,5 @@ Write-Host ""
 Write-Host "Done. Now add dev.sbx once in each app:"
 Write-Host "  Orca:    Settings > SSH > Add Target, host dev.sbx, user _default_user_"
 Write-Host "  T3 Code: Add SSH environment, host dev.sbx"
+Write-Host ""
+Write-Host "Sign in to Claude once: run 'sbx exec -it dev claude', then /login"
