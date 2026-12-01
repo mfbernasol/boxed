@@ -6,15 +6,15 @@ One-time setup for running AI coding agents inside [Docker Sandboxes](https://do
 
 - One long-lived sandbox named `dev`, reachable over SSH at `dev.sbx`.
 - Your `~/Dev` folder mounted read-write inside it, so changes show up on your machine immediately.
-- Claude Code as the default agent (Codex optional).
-- API keys stored on the host by `sbx`. A proxy adds them to requests, so keys never enter the sandbox.
+- Claude Code as the default agent, signed in with your Claude subscription (Codex optional).
+- Optional API keys stored on the host by `sbx`. A proxy adds them to requests, so keys never enter the sandbox.
 - Ports 3000 and 5173 forwarded to your machine. 4 CPUs, 8 GB memory.
 
 ## Prerequisites
 
 - macOS or Windows 10/11.
 - A Docker account (for `sbx login`).
-- An Anthropic API key (and an OpenAI key if you want Codex).
+- A Claude subscription (Pro or Max), or an Anthropic API key if you prefer. An OpenAI key if you want Codex.
 - macOS: Homebrew (the script offers to install it).
 - Windows: winget and the OpenSSH client (built in on Windows 10/11).
 
@@ -49,7 +49,20 @@ git clone https://github.com/mfbernasol/boxed $HOME\boxed
 powershell -ExecutionPolicy Bypass -File $HOME\boxed\setup-windows.ps1
 ```
 
-The Windows script is not interactive. It installs `sbx` and T3 Code with winget, signs in, stores your Anthropic key, enables SSH and creates the sandbox. Install Orca manually from [its releases page](https://github.com/stablyai/orca/releases). For Codex, run `sbx secret set openai` afterwards.
+The Windows script is not interactive. It installs `sbx` and T3 Code with winget, signs in to Docker, enables SSH and creates the sandbox. Install Orca manually from [its releases page](https://github.com/stablyai/orca/releases). For Codex, run `sbx secret set openai` afterwards.
+
+## Sign in to Claude
+
+Run this once after setup and sign in with your Claude subscription:
+
+```
+sbx exec -it dev claude
+/login
+```
+
+The login stays in the `dev` sandbox. If you remove and recreate the sandbox, run `/login` again.
+
+To use an API key instead, run `sbx secret set anthropic` on the host. The key stays outside the sandbox. On Mac, answer no to the full setup and say yes to the API key step.
 
 ## Connect your apps
 
@@ -72,7 +85,7 @@ sbx ports dev --publish 8080       # forward another port
 sbx env plan   ~/boxed             # preview changes to the sandbox
 sbx env run    ~/boxed             # create if needed and attach
 sbx env rm     ~/boxed             # remove the sandbox
-sbx secret set anthropic           # replace a stored key
+sbx secret set anthropic           # store or replace an API key (optional)
 ```
 
 Services inside the sandbox must listen on `0.0.0.0` to be reachable from your machine. To forward ports permanently, add them under `ports:` in `sbxenv.yaml`.

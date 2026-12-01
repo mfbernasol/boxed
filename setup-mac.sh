@@ -51,14 +51,14 @@ if ! command -v brew >/dev/null 2>&1; then
   fi
 fi
 
-if ask "Run the full setup with defaults (Claude, sandbox 'dev', T3 Code + Orca)?" y; then
-  DO_SBX=1; DO_LOGIN=1; DO_ANTHROPIC=1; DO_OPENAI=0; DO_SSH=1
+if ask "Run the full setup with defaults (Claude via subscription login, sandbox 'dev', T3 Code + Orca)?" y; then
+  DO_SBX=1; DO_LOGIN=1; DO_ANTHROPIC=0; DO_OPENAI=0; DO_SSH=1
   DO_T3=1; DO_ORCA=1; DO_SANDBOX=1; CUSTOM_ENV=0
 else
   bold "Pick what to set up"
   DO_SBX=$(yn       "Install / update the sbx CLI?" y)
   DO_LOGIN=$(yn     "Sign in to Docker (sbx login)?" y)
-  DO_ANTHROPIC=$(yn "Store an Anthropic API key (Claude Code)?" y)
+  DO_ANTHROPIC=$(yn "Store an Anthropic API key? (No = sign in with your Claude subscription instead)" n)
   DO_OPENAI=$(yn    "Store an OpenAI API key (Codex)?" n)
   DO_SSH=$(yn       "Enable SSH access to sandboxes (needed for Orca/T3)?" y)
   DO_T3=$(yn        "Install T3 Code?" y)
@@ -118,6 +118,8 @@ if [ "$CUSTOM_ENV" = 1 ]; then
   info "Wrote $LOCAL_ENV"
 else
   ENV_FILE="$SHARED_ENV"
+  AGENT=$(awk '/^agent:/{print $2; exit}' "$SHARED_ENV" 2>/dev/null || true)
+  AGENT="${AGENT:-claude}"
   SBX_NAME=$(awk '/^name:/{print $2; exit}' "$SHARED_ENV" 2>/dev/null || true)
   SBX_NAME="${SBX_NAME:-dev}"
 fi
@@ -193,5 +195,8 @@ if [ "$DO_SANDBOX" = 1 ]; then
   bold "Last step: add $SBX_NAME.sbx once in each app"
   [ "$DO_ORCA" = 1 ] && info "Orca:    Settings > SSH > Add Target, host $SBX_NAME.sbx, user _default_user_"
   [ "$DO_T3" = 1 ]   && info "T3 Code: Add SSH environment, host $SBX_NAME.sbx"
+  if [ "$AGENT" = claude ] && [ "$DO_ANTHROPIC" = 0 ]; then
+    info "Claude:  run 'sbx exec -it $SBX_NAME claude', then /login with your Claude subscription"
+  fi
 fi
 echo
