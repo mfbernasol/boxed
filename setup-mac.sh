@@ -33,6 +33,13 @@ ask_value() {
 
 yn() { if ask "$1" "$2"; then echo 1; else echo 0; fi; }
 
+# app_installed "glob" cask  -> 0 if the app is in /Applications, ~/Applications or brew
+app_installed() {
+  local f
+  for f in /Applications/$1 "$HOME"/Applications/$1; do [ -e "$f" ] && return 0; done
+  brew list --cask "$2" >/dev/null 2>&1
+}
+
 SUMMARY=()
 done_msg() { SUMMARY+=("done:    $1"); }
 skip_msg() { SUMMARY+=("skipped: $1"); }
@@ -91,7 +98,7 @@ if has opencode; then
   OPENCODE_PROVIDER=$(ask_value "OpenCode: store a key for (anthropic, openai, google, openrouter, none)" "none")
 fi
 
-if ask "Set up the rest with defaults (sandbox 'dev', ~/Dev, SSH, T3 Code + Orca)?" y; then
+if ask "Set up the rest with defaults (sandbox 'dev', ~/Dev, SSH, T3 Code + Orca, installing them only if missing)?" y; then
   DO_SBX=1; DO_LOGIN=1; DO_SSH=1; DO_T3=1; DO_ORCA=1; DO_SANDBOX=1
   SBX_NAME=dev; CODE_DIR="$HOME/Dev"; PORTS="3000 5173"; ADD_T3_KIT=1
 else
@@ -99,8 +106,8 @@ else
   DO_SBX=$(yn     "Install / update the sbx CLI?" y)
   DO_LOGIN=$(yn   "Sign in to Docker (sbx login)?" y)
   DO_SSH=$(yn     "Enable SSH access to sandboxes (needed for Orca/T3)?" y)
-  DO_T3=$(yn      "Install T3 Code?" y)
-  DO_ORCA=$(yn    "Install Orca?" y)
+  DO_T3=$(yn      "Use T3 Code? (installed only if missing)" y)
+  DO_ORCA=$(yn    "Use Orca? (installed only if missing)" y)
   DO_SANDBOX=$(yn "Create the sandbox?" y)
   bold "Sandbox settings"
   SBX_NAME=$(ask_value "Sandbox name (SSH host becomes <name>.sbx)" "dev")
@@ -193,15 +200,19 @@ if [ "$DO_SSH" = 1 ]; then
   done_msg "SSH access"
 else skip_msg "SSH access"; fi
 
-if [ "$DO_T3" = 1 ]; then
+if [ "$DO_T3" = 1 ] && app_installed 'T3*Code*.app' t3-code; then
+  skip_msg "T3 Code app (already installed)"
+elif [ "$DO_T3" = 1 ]; then
   bold "Installing T3 Code"
-  brew install --cask t3-code || info "T3 Code install failed or already installed."
+  brew install --cask t3-code || info "T3 Code install failed."
   done_msg "T3 Code app"
 else skip_msg "T3 Code app"; fi
 
-if [ "$DO_ORCA" = 1 ]; then
+if [ "$DO_ORCA" = 1 ] && app_installed 'Orca*.app' stablyai/orca/orca; then
+  skip_msg "Orca app (already installed)"
+elif [ "$DO_ORCA" = 1 ]; then
   bold "Installing Orca"
-  brew install --cask stablyai/orca/orca || info "Orca install failed or already installed."
+  brew install --cask stablyai/orca/orca || info "Orca install failed."
   done_msg "Orca app"
 else skip_msg "Orca app"; fi
 

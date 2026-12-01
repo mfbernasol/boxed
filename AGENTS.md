@@ -37,7 +37,7 @@ Clone this repo to `~/boxed` (next to `~/Dev`, never inside it) on a new Mac or 
 | File | Status | Purpose |
 |---|---|---|
 | `sbxenv.yaml` | done | Example for manual use: name `dev`, agent `claude`, workspace `../Dev`, T3 kit, ports 3000 and 5173, 4 CPUs, 8 GB |
-| `setup-mac.sh` | done | Interactive. Asks agents, main agent and sign-in method, then "rest with defaults?" or pick each step (sbx install, login, SSH, T3 Code, Orca, sandbox) and sandbox settings (name, code folder, ports, T3 kit). Always writes `local.sbxenv.yaml`. Continues if the sandbox already exists. Bash 3.2 compatible (macOS default). Reads answers from `/dev/tty`. |
+| `setup-mac.sh` | done | Interactive. Asks agents, main agent and sign-in method, then "rest with defaults?" or pick each step (sbx install, login, SSH, T3 Code, Orca, sandbox) and sandbox settings (name, code folder, ports, T3 kit). Always writes `local.sbxenv.yaml`. Continues if the sandbox already exists. Skips T3 Code and Orca if already installed (/Applications, ~/Applications or brew). Bash 3.2 compatible (macOS default). Reads answers from `/dev/tty`. |
 | `setup-windows.ps1` | done | Asks agents, main agent and sign-in method; rest uses defaults (`dev`, `../Dev`). Installs sbx (winget), login, secrets, SSH, T3 Code (winget), creates sandbox, installs extra agents. Checks `$LASTEXITCODE` after native commands. Not run on real Windows yet. Orca must be installed manually from GitHub releases (no confirmed winget id). |
 | `README.md` | done | Overview, prerequisites, quick start per OS, app connection steps, day-to-day commands, troubleshooting |
 | `.gitignore` | done | Ignores `local.sbxenv.yaml` |

@@ -114,7 +114,9 @@ if (-not (Ok "sbx setup ssh")) { exit 1 }
 
 # 8. Install T3 Code (Orca: download the Windows installer from
 #    https://github.com/stablyai/orca/releases)
-winget install --id T3Tools.T3Code -e   # reports an error if already installed; harmless
+winget list --id T3Tools.T3Code -e *> $null
+if ($LASTEXITCODE -eq 0) { Write-Host "T3 Code already installed, skipping." }
+else { winget install --id T3Tools.T3Code -e }
 
 # 9. Make sure ..\Dev exists, create the sandbox, add the other agents
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot "..\Dev") | Out-Null
