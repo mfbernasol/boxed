@@ -77,8 +77,6 @@ schemaVersion: "1"
 name: $SbxName
 agent: $Main
 workspace: ../Dev
-kits:
-  - docker.io/sbx/t3code-kit:latest
 ports:
   - sandbox: 3000
     host: 3000
@@ -120,24 +118,34 @@ else { winget install --id T3Tools.T3Code -e }
 
 # 9. Make sure ..\Dev exists, create the sandbox, add the other agents
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot "..\Dev") | Out-Null
-sbx env create $LocalEnv
-if (-not (Ok "sbx env create")) {
-  Write-Host "If '$SbxName' already exists, that's fine; continuing."
+$Existing = sbx ls -q 2>$null
+if ($Existing -contains $SbxName) {
+  Write-Host "'$SbxName' already exists. To rebuild it: sbx env rm $LocalEnv, then rerun."
+} else {
+  sbx env create --force $LocalEnv
+  if (-not (Ok "sbx env create")) {
+    Write-Host "Sandbox not created. Try: sbx env create --force $LocalEnv"
+    exit 1
+  }
 }
+$Failed = $false
 foreach ($a in $Extras) {
   $cmd = $InstallCmd[$a]
   Write-Host "`nInstalling $a in '$SbxName'"
-  sbx exec $SbxName bash -lc "$cmd || sudo $cmd"
+  sbx exec $SbxName bash -lc "command -v $a >/dev/null || $cmd || sudo $cmd"
   if (-not (Ok "Installing $a")) {
     Write-Host "Try: sbx exec -it $SbxName bash, then $cmd"
+    $Failed = $true
   }
 }
 
 # 10. Smoke test
 ssh "$SbxName.sbx" 'echo reachable over SSH'
+if (-not (Ok "SSH to $SbxName.sbx")) { $Failed = $true }
 
 Write-Host ""
-Write-Host "Done. Last steps:"
+if ($Failed) { Write-Warning "Some steps failed (see above). Fix them, then rerun." }
+Write-Host "Last steps:"
 Write-Host "  Orca:     Settings > SSH > Add Target, host $SbxName.sbx, user _default_user_"
 Write-Host "  T3 Code:  Add SSH environment, host $SbxName.sbx"
 if (($Agents -contains "claude") -and -not $ClaudeKey) {

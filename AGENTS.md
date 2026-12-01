@@ -14,7 +14,7 @@ Clone this repo to `~/boxed` (next to `~/Dev`, never inside it) on a new Mac or 
 - `sbx setup ssh` writes a managed `Host *.sbx` block to `~/.ssh/config`. Every sandbox is then reachable at `<name>.sbx`.
 - Orca and T3 Code have no dedicated sbx integration. They treat the sandbox as a normal SSH host:
   - **Orca:** Settings > SSH > Add Target. Host `dev.sbx`, username `_default_user_`, default port, empty identity file. Then pick the sandbox under "Run on" when creating a worktree. Orca installs a relay in the sandbox on first connect. It needs a C++ compiler (`node-pty`), which Docker templates include. Orca only lists agents installed in the sandbox.
-  - **T3 Code:** Add an SSH environment with host `dev.sbx`, then add a project on that environment and pick the mounted workspace. The `docker.io/sbx/t3code-kit` kit pre-installs the build toolchain and the `t3` package so the first connection is fast.
+  - **T3 Code:** Add an SSH environment with host `dev.sbx`, then add a project on that environment and pick the mounted workspace. No T3 kit: `docker.io/sbx/t3code-kit` is a v2 kit, and since sbx 0.55 built-in agents are v3 kits that can't mix with v1/v2 kits (create fails). T3 installs its server on first connect instead.
   - **Others:** VS Code and Cursor (Remote - SSH), Claude Desktop and ChatGPT also connect via `<name>.sbx`. Zed or JetBrains Gateway should work the same way but are not documented by Docker.
 - Credentials are stored on the host with `sbx secret set <provider>`. A proxy adds them to requests, so keys never enter the sandbox.
 - SSH does not forward host environment variables into the sandbox.
@@ -36,8 +36,8 @@ Clone this repo to `~/boxed` (next to `~/Dev`, never inside it) on a new Mac or 
 
 | File | Status | Purpose |
 |---|---|---|
-| `sbxenv.yaml` | done | Example for manual use: name `dev`, agent `claude`, workspace `../Dev`, T3 kit, ports 3000 and 5173, 4 CPUs, 8 GB |
-| `setup-mac.sh` | done | Interactive. Asks agents, main agent and sign-in method, then "rest with defaults?" or pick each step (sbx install, login, SSH, T3 Code, Orca, sandbox) and sandbox settings (name, code folder, ports, T3 kit). Always writes `local.sbxenv.yaml`. Continues if the sandbox already exists. Skips T3 Code and Orca if already installed (/Applications, ~/Applications or brew). Bash 3.2 compatible (macOS default). Reads answers from `/dev/tty`. |
+| `sbxenv.yaml` | done | Example for manual use: name `dev`, agent `claude`, workspace `../Dev`, ports 3000 and 5173, 4 CPUs, 8 GB |
+| `setup-mac.sh` | done | Interactive. Asks agents, main agent and sign-in method, then "rest with defaults?" or pick each step (sbx install, login, SSH, T3 Code, Orca, sandbox) and sandbox settings (name, code folder, ports). Always writes `local.sbxenv.yaml`. Creates with `sbx env create --force` (the interactive approval prompt rejected a typed "y" on a real Mac). Skips create if `sbx ls -q` lists the name. Summary marks FAILED steps and the script exits 1. Skips T3 Code and Orca if already installed (/Applications, ~/Applications or brew). Bash 3.2 compatible (macOS default). Reads answers from `/dev/tty`. |
 | `setup-windows.ps1` | done | Asks agents, main agent and sign-in method; rest uses defaults (`dev`, `../Dev`). Installs sbx (winget), login, secrets, SSH, T3 Code (winget), creates sandbox, installs extra agents. Checks `$LASTEXITCODE` after native commands. Not run on real Windows yet. Orca must be installed manually from GitHub releases (no confirmed winget id). |
 | `README.md` | done | Overview, prerequisites, quick start per OS, app connection steps, day-to-day commands, troubleshooting |
 | `.gitignore` | done | Ignores `local.sbxenv.yaml` |

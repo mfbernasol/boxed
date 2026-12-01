@@ -52,7 +52,7 @@ git clone https://github.com/mfbernasol/boxed ~/boxed
 bash ~/boxed/setup-mac.sh
 ```
 
-After the agent questions, say yes to set up the rest with defaults, or no to pick each step and customize the sandbox (name, code folder, ports, T3 kit).
+After the agent questions, say yes to set up the rest with defaults, or no to pick each step and customize the sandbox (name, code folder, ports).
 
 ### Windows
 
@@ -80,7 +80,7 @@ Add `dev.sbx` once in each app.
 
 **Orca:** Settings > SSH > Add Target. Host `dev.sbx`, username `_default_user_`, default port, empty identity file. Then pick the sandbox under "Run on" when creating a worktree. Orca installs a relay in the sandbox on first connect and only lists agents installed in the sandbox.
 
-**T3 Code:** Add an SSH environment with host `dev.sbx`, then add a project on that environment and pick the mounted workspace. The T3 Code kit pre-installs the server so the first connection is fast.
+**T3 Code:** Add an SSH environment with host `dev.sbx`, then add a project on that environment and pick the mounted workspace. T3 Code installs its server in the sandbox on first connect, so the first connection takes a while.
 
 **VS Code / Cursor:** Install Remote - SSH, then connect to `dev.sbx`.
 

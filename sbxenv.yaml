@@ -11,10 +11,6 @@ agent: claude        # main agent: claude, codex or opencode
 
 workspace: ../Dev
 
-kits:
-  # Toolchain + t3 server so T3 Code's SSH connection starts instantly.
-  - docker.io/sbx/t3code-kit:latest
-
 ports:
   - sandbox: 3000    # Next.js / Node
     host: 3000
