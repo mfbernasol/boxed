@@ -18,9 +18,9 @@ One-time setup for running AI coding agents inside [Docker Sandboxes](https://do
 | Codex (ChatGPT) | ChatGPT subscription via `sbx secret set openai --oauth` on the host, or `sbx secret set openai` | Docker built-in agent |
 | OpenCode | Provider API keys: `sbx secret set anthropic`, `openai`, `google`, `openrouter` and others | Docker built-in agent |
 
-Setup asks which agents you use and which one is your **main** agent. The main agent is the sandbox's built-in agent (Docker installs and wires it). The others are installed in the same sandbox with npm, so Orca and T3 Code list them all.
+Setup asks which agents you use and which one is your **main** agent. The main agent is the sandbox's built-in agent (Docker installs and wires it). The others are added to the same sandbox as Docker's mixin kits (for example `docker.io/sbx/codex-mixin`), with a credential binding so their host-stored sign-ins work. Orca and T3 Code list them all.
 
-Not verified yet: whether subscription sign-ins carry over to the extra (non-main) agents, and whether npm is present in every Docker agent template. If an extra agent misbehaves, make it the main agent.
+Tested on sbx 0.55 with Claude as main and Codex as extra (ChatGPT sign-in works). Other combinations are untested. If an extra agent misbehaves, make it the main agent.
 
 ## Prerequisites
 
@@ -52,7 +52,7 @@ git clone https://github.com/mfbernasol/boxed ~/boxed
 bash ~/boxed/setup-mac.sh
 ```
 
-After the agent questions, say yes to set up the rest with defaults, or no to pick each step and customize the sandbox (name, code folder, ports, T3 kit).
+After the agent questions, say yes to set up the rest with defaults, or no to pick each step and customize the sandbox (name, code folder, ports).
 
 ### Windows
 
@@ -80,7 +80,7 @@ Add `dev.sbx` once in each app.
 
 **Orca:** Settings > SSH > Add Target. Host `dev.sbx`, username `_default_user_`, default port, empty identity file. Then pick the sandbox under "Run on" when creating a worktree. Orca installs a relay in the sandbox on first connect and only lists agents installed in the sandbox.
 
-**T3 Code:** Add an SSH environment with host `dev.sbx`, then add a project on that environment and pick the mounted workspace. The T3 Code kit pre-installs the server so the first connection is fast.
+**T3 Code:** Add an SSH environment with host `dev.sbx`, then add a project on that environment and pick the mounted workspace. T3 Code installs its server in the sandbox on first connect, so the first connection takes a while.
 
 **VS Code / Cursor:** Install Remote - SSH, then connect to `dev.sbx`.
 
@@ -91,7 +91,7 @@ App folder pickers may open at `/home/agent`. Navigate to the mounted workspace 
 ```
 sbx exec -it dev bash              # shell into the sandbox
 ssh dev.sbx                        # same, over SSH
-sbx ports dev --publish 8080       # forward another port
+sbx port publish dev 8080:8080     # forward another port
 sbx env plan   ~/boxed/local.sbxenv.yaml   # preview changes to the sandbox
 sbx env run    ~/boxed/local.sbxenv.yaml   # create if needed and attach
 sbx env rm     ~/boxed/local.sbxenv.yaml   # remove the sandbox
@@ -105,7 +105,7 @@ Services inside the sandbox must listen on `0.0.0.0` to be reachable from your m
 - **SSH host key verification fails:** delete every block marked `docker sandboxes (managed)` from `~/.ssh/config`, then run `sbx setup ssh` again.
 - **VS Code on macOS keeps reconnecting:** set `"remote.SSH.useLocalServer": false`.
 - **An env var is missing in the sandbox:** SSH does not forward host environment variables. Set them under `env:` in `local.sbxenv.yaml`.
-- **Rerunning setup:** if the sandbox already exists, creation fails and the script continues. To change the main agent, run `sbx env rm ~/boxed/local.sbxenv.yaml` first.
+- **Rerunning setup:** if the sandbox already exists, the script keeps it and checks the rest. To change the main agent, run `sbx env rm ~/boxed/local.sbxenv.yaml` first.
 - **Port not reachable:** make sure the service listens on `0.0.0.0`, not `localhost`.
 - **Orca can't install its relay:** it needs a C++ compiler. Docker's templates include one; custom templates may not.
 

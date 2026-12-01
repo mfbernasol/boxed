@@ -33,16 +33,29 @@ ask_value() {
 
 yn() { if ask "$1" "$2"; then echo 1; else echo 0; fi; }
 
+# app_installed "glob" cask  -> 0 if the app is in /Applications, ~/Applications or brew
+app_installed() {
+  local f
+  for f in /Applications/$1 "$HOME"/Applications/$1; do [ -e "$f" ] && return 0; done
+  brew list --cask "$2" >/dev/null 2>&1
+}
+
 SUMMARY=()
 done_msg() { SUMMARY+=("done:    $1"); }
 skip_msg() { SUMMARY+=("skipped: $1"); }
+FAILED=0
+fail_msg() { SUMMARY+=("FAILED:  $1"); FAILED=1; }
+# try "label" cmd...  -> runs cmd, records done or FAILED
+try() { local label="$1"; shift; if "$@"; then done_msg "$label"; else fail_msg "$label"; fi; }
 
-# Install command for an agent added on top of the main one (runs inside the sandbox).
-install_cmd() {
+# Credential binding for a service, so the proxy injects host-stored sign-ins
+# into extra agents (mixin kits). Domains come from Docker's mixin kits.
+binding() {
   case "$1" in
-    claude)   echo "npm install -g @anthropic-ai/claude-code" ;;
-    codex)    echo "npm install -g @openai/codex" ;;
-    opencode) echo "npm install -g opencode-ai" ;;
+    anthropic) printf '  anthropic:\n    apiKey:\n      domains: [api.anthropic.com, mcp-proxy.anthropic.com, claude.ai, console.anthropic.com]\n    oauth:\n      domains: [platform.claude.com, api.anthropic.com]\n' ;;
+    openai)    printf '  openai:\n    apiKey:\n      domains: [api.openai.com, openai.com]\n    oauth:\n      domains: [auth.openai.com, chatgpt.com]\n' ;;
+    google)    printf '  google:\n    apiKey:\n      domains: [generativelanguage.googleapis.com, oauth2.googleapis.com, aiplatform.googleapis.com, vertexai.googleapis.com]\n' ;;
+    openrouter) printf '  openrouter:\n    apiKey:\n      domains: [openrouter.ai]\n' ;;
   esac
 }
 
@@ -91,23 +104,22 @@ if has opencode; then
   OPENCODE_PROVIDER=$(ask_value "OpenCode: store a key for (anthropic, openai, google, openrouter, none)" "none")
 fi
 
-if ask "Set up the rest with defaults (sandbox 'dev', ~/Dev, SSH, T3 Code + Orca)?" y; then
+if ask "Set up the rest with defaults (sandbox 'dev', ~/Dev, SSH, T3 Code + Orca, installing them only if missing)?" y; then
   DO_SBX=1; DO_LOGIN=1; DO_SSH=1; DO_T3=1; DO_ORCA=1; DO_SANDBOX=1
-  SBX_NAME=dev; CODE_DIR="$HOME/Dev"; PORTS="3000 5173"; ADD_T3_KIT=1
+  SBX_NAME=dev; CODE_DIR="$HOME/Dev"; PORTS="3000 5173"
 else
   bold "Pick what to set up"
   DO_SBX=$(yn     "Install / update the sbx CLI?" y)
   DO_LOGIN=$(yn   "Sign in to Docker (sbx login)?" y)
   DO_SSH=$(yn     "Enable SSH access to sandboxes (needed for Orca/T3)?" y)
-  DO_T3=$(yn      "Install T3 Code?" y)
-  DO_ORCA=$(yn    "Install Orca?" y)
+  DO_T3=$(yn      "Use T3 Code? (installed only if missing)" y)
+  DO_ORCA=$(yn    "Use Orca? (installed only if missing)" y)
   DO_SANDBOX=$(yn "Create the sandbox?" y)
   bold "Sandbox settings"
   SBX_NAME=$(ask_value "Sandbox name (SSH host becomes <name>.sbx)" "dev")
   CODE_DIR=$(ask_value "Code folder to mount" "$HOME/Dev")
   CODE_DIR="${CODE_DIR/#\~/$HOME}"
   PORTS=$(ask_value "Ports to forward to your Mac (space separated, blank for none)" "3000 5173")
-  ADD_T3_KIT=$(yn "Pre-install the T3 Code server kit in the sandbox?" "$([ "$DO_T3" = 1 ] && echo y || echo n)")
 fi
 
 # ------------------------------------------------- write local.sbxenv.yaml
@@ -126,9 +138,21 @@ esac
   echo "name: $SBX_NAME"
   echo "agent: $MAIN"
   echo "workspace: \"$CODE_DIR\""
-  if [ "$ADD_T3_KIT" = 1 ]; then
+  if [ -n "$EXTRAS" ]; then
     echo "kits:"
-    echo "  - docker.io/sbx/t3code-kit:latest"
+    for a in $EXTRAS; do echo "  - docker.io/sbx/$a-mixin:latest"; done
+    SERVICES=""
+    for a in $EXTRAS; do
+      case "$a" in
+        claude)   SERVICES="$SERVICES anthropic" ;;
+        codex)    SERVICES="$SERVICES openai" ;;
+        opencode) SERVICES="$SERVICES $OPENCODE_PROVIDER" ;;
+      esac
+    done
+    if [ -n "$(for svc in $SERVICES; do binding "$svc"; done)" ]; then
+      echo "bindings:"
+      for svc in $(printf '%s\n' $SERVICES | sort -u); do binding "$svc"; done
+    fi
   fi
   if [ -n "${PORTS// /}" ]; then
     echo "ports:"
@@ -163,74 +187,82 @@ fi
 
 if [ "$DO_LOGIN" = 1 ]; then
   bold "Signing in to Docker (pick 'Balanced' network policy if asked)"
-  sbx login <&3
-  done_msg "Docker sign-in"
+  try "Docker sign-in" sbx login
 else skip_msg "Docker sign-in"; fi
 
+# has_secret service  -> 0 if sbx already stores a global secret for it (skips a repeat ChatGPT sign-in)
+has_secret() { sbx secret ls --global 2>/dev/null | awk '{print $3}' | grep -qx "$1"; }
+
 if [ "$DO_SECRETS" = 1 ]; then
+  if has codex && has_secret openai; then
+    CODEX_OAUTH=0; CODEX_KEY=0; skip_msg "OpenAI sign-in (already stored in sbx)"
+  fi
   if [ "$CLAUDE_KEY" = 1 ]; then
     bold "Anthropic API key"
-    sbx secret set anthropic <&3 && done_msg "Anthropic key"
+    try "Anthropic key" sbx secret set anthropic
   fi
   if [ "$CODEX_OAUTH" = 1 ]; then
     bold "ChatGPT sign-in for Codex (opens your browser)"
-    sbx secret set openai --oauth <&3 && done_msg "ChatGPT sign-in"
+    try "ChatGPT sign-in" sbx secret set openai --oauth
   fi
   if [ "$CODEX_KEY" = 1 ]; then
     bold "OpenAI API key"
-    sbx secret set openai <&3 && done_msg "OpenAI key"
+    try "OpenAI key" sbx secret set openai
   fi
   case "$OPENCODE_PROVIDER" in
     none|"") ;;
     *) bold "API key for OpenCode ($OPENCODE_PROVIDER)"
-       sbx secret set "$OPENCODE_PROVIDER" <&3 && done_msg "$OPENCODE_PROVIDER key" ;;
+       try "$OPENCODE_PROVIDER key" sbx secret set "$OPENCODE_PROVIDER" ;;
   esac
 fi
 
 if [ "$DO_SSH" = 1 ]; then
   bold "Enabling SSH (<name>.sbx hosts)"
-  sbx setup ssh <&3
-  done_msg "SSH access"
+  try "SSH access" sbx setup ssh
 else skip_msg "SSH access"; fi
 
-if [ "$DO_T3" = 1 ]; then
+if [ "$DO_T3" = 1 ] && app_installed 'T3*Code*.app' t3-code; then
+  skip_msg "T3 Code app (already installed)"
+elif [ "$DO_T3" = 1 ]; then
   bold "Installing T3 Code"
-  brew install --cask t3-code || info "T3 Code install failed or already installed."
+  brew install --cask t3-code || info "T3 Code install failed."
   done_msg "T3 Code app"
 else skip_msg "T3 Code app"; fi
 
-if [ "$DO_ORCA" = 1 ]; then
+if [ "$DO_ORCA" = 1 ] && app_installed 'Orca*.app' stablyai/orca/orca; then
+  skip_msg "Orca app (already installed)"
+elif [ "$DO_ORCA" = 1 ]; then
   bold "Installing Orca"
-  brew install --cask stablyai/orca/orca || info "Orca install failed or already installed."
+  brew install --cask stablyai/orca/orca || info "Orca install failed."
   done_msg "Orca app"
 else skip_msg "Orca app"; fi
 
 if [ "$DO_SANDBOX" = 1 ]; then
   bold "Creating sandbox '$SBX_NAME' ($MAIN)"
-  if sbx env create "$LOCAL_ENV" <&3; then
-    done_msg "Sandbox '$SBX_NAME'"
+  SANDBOX_OK=0
+  if sbx ls -q 2>/dev/null | grep -qx "$SBX_NAME"; then
+    info "'$SBX_NAME' already exists. To rebuild it: sbx env rm $LOCAL_ENV, then rerun."
+    skip_msg "Sandbox '$SBX_NAME' (already exists)"; SANDBOX_OK=1
+  elif sbx env create --force "$LOCAL_ENV"; then
+    done_msg "Sandbox '$SBX_NAME'"; SANDBOX_OK=1
   else
-    info "Create failed. If '$SBX_NAME' already exists, that's fine; continuing."
+    fail_msg "Sandbox '$SBX_NAME'. Try: sbx env create --force $LOCAL_ENV"
   fi
+fi
+if [ "${SANDBOX_OK:-0}" = 1 ]; then
   for a in $EXTRAS; do
-    bold "Installing $a in '$SBX_NAME'"
-    cmd=$(install_cmd "$a")
-    if sbx exec "$SBX_NAME" bash -lc "$cmd || sudo $cmd" <&3; then
-      done_msg "$a in sandbox"
-    else
-      info "Install failed. Try: sbx exec -it $SBX_NAME bash, then $cmd"
-    fi
+    try "$a in sandbox" sbx exec "$SBX_NAME" bash -lc "command -v $a >/dev/null"
   done
   if [ "$DO_SSH" = 1 ] || grep -q 'docker sandboxes (managed)' "$HOME/.ssh/config" 2>/dev/null; then
-    ssh "$SBX_NAME.sbx" 'echo "  $(hostname) is reachable over SSH"' || info "SSH test failed. Try: ssh $SBX_NAME.sbx"
+    try "SSH to $SBX_NAME.sbx" ssh "$SBX_NAME.sbx" 'echo "  SSH works"'
   fi
-else skip_msg "Sandbox"; fi
+elif [ "$DO_SANDBOX" = 0 ]; then skip_msg "Sandbox"; fi
 
 # ---------------------------------------------------------------- summary
 bold "Summary"
 for line in ${SUMMARY[@]+"${SUMMARY[@]}"}; do info "$line"; done
 
-if [ "$DO_SANDBOX" = 1 ]; then
+if [ "${SANDBOX_OK:-0}" = 1 ]; then
   bold "Last steps"
   [ "$DO_ORCA" = 1 ] && info "Orca:     Settings > SSH > Add Target, host $SBX_NAME.sbx, user _default_user_"
   [ "$DO_T3" = 1 ]   && info "T3 Code:  Add SSH environment, host $SBX_NAME.sbx"
@@ -242,3 +274,7 @@ if [ "$DO_SANDBOX" = 1 ]; then
   fi
 fi
 echo
+if [ "$FAILED" = 1 ]; then
+  info "Some steps FAILED (see the summary). Fix them, then rerun this script."
+  exit 1
+fi
