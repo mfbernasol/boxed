@@ -37,7 +37,7 @@ Clone this repo to `~/boxed` (next to `~/Dev`, never inside it) on a new Mac or 
 | `sbxenv.yaml` | done | Shared sandbox definition: name `dev`, agent `claude`, workspace `../Dev`, T3 kit, ports 3000 and 5173, 4 CPUs, 8 GB |
 | `setup-mac.sh` | done | Interactive. "Full setup with defaults?" or pick each step (sbx install, login, Anthropic key, OpenAI key, SSH, T3 Code, Orca, sandbox). Custom sandbox settings (name, code folder, agent, ports, T3 kit) are written to `local.sbxenv.yaml`. Bash 3.2 compatible (macOS default). Reads answers from `/dev/tty`. |
 | `setup-windows.ps1` | done, not interactive | Installs sbx (winget), login, Anthropic key, SSH, T3 Code (winget), creates sandbox. Orca must be installed manually from GitHub releases (no confirmed winget id). |
-| `README.md` | TODO | Currently a one-line stub |
+| `README.md` | done | Overview, prerequisites, quick start per OS, app connection steps, day-to-day commands, troubleshooting |
 | `.gitignore` | done | Ignores `local.sbxenv.yaml` |
 | `CLAUDE.md` | done | One-line `@AGENTS.md` import so Claude Code loads this file. Keep all context here, not there. |
 
@@ -73,10 +73,9 @@ App installs: `brew install --cask t3-code`, `brew install --cask stablyai/orca/
 
 ## TODO
 
-1. Write `README.md`: what it is, prerequisites, quick start per OS, connecting Orca / T3 Code / VS Code / Cursor, day-to-day commands, troubleshooting.
-2. Optional: make `setup-windows.ps1` interactive to match the Mac script.
-3. Optional: let scripts offer other apps (VS Code, Cursor) instead of only Orca and T3 Code.
-4. Test on a real Mac and Windows machine. Scripts were only tested with stubbed `sbx`/`brew`/`ssh` commands.
+1. Optional: make `setup-windows.ps1` interactive to match the Mac script.
+2. Optional: let scripts offer other apps (VS Code, Cursor) instead of only Orca and T3 Code.
+3. Test on a real Mac and Windows machine. Scripts were only tested with stubbed `sbx`/`brew`/`ssh` commands.
 
 ## Known caveats
 
