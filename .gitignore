@@ -1,0 +1,3 @@
+# Mac-specific sandbox settings written by setup-mac.sh
+local.sbxenv.yaml
+.DS_Store

@@ -1,0 +1,25 @@
+# Shared dev sandbox for Orca and T3 Code (works on Mac and Windows).
+# Layout expected:
+#   ~/Dev/      your projects (mounted into the sandbox)
+#   ~/boxed/    this folder (kept OUTSIDE the mount so agents can't edit it)
+# Paths are relative to this file, so the same file works on both OSes.
+
+schemaVersion: "1"
+name: dev            # SSH host becomes dev.sbx
+agent: claude
+
+workspace: ../Dev
+
+kits:
+  # Toolchain + t3 server so T3 Code's SSH connection starts instantly.
+  - docker.io/sbx/t3code-kit:latest
+
+ports:
+  - sandbox: 3000    # Next.js / Node
+    host: 3000
+  - sandbox: 5173    # Vite
+    host: 5173
+
+sandboxOptions:
+  cpus: 4
+  memory: 8g
